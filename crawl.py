@@ -6,7 +6,7 @@ Usage:
   python crawl.py "Vegan Dukan"   # a single site by name
 Saves to data/crawls/<site-slug>/ : robots.txt, sitemap.xml (if found), pages/*.html, pages/*.txt, meta.json
 """
-import json, re, sys, time
+import json, os, re, sys, time
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
@@ -65,12 +65,35 @@ def crawl_site(browser, site):
     base = site["url"].rstrip("/")
     host = urlparse(base).netloc
     folder = OUT / slug(site["name"]); (folder / "pages").mkdir(parents=True, exist_ok=True)
-    rp = RobotFileParser(); rp.set_url(base + "/robots.txt")
-    try: rp.read()
-    except Exception: pass
     ctx = browser.new_context(user_agent=UA)
     page = ctx.new_page()
     meta = {"site": site, "pages": {}}
+
+    # Fetch robots.txt ourselves so a network/proxy failure is not
+    # mistaken for "blocked by robots.txt".
+    rp = RobotFileParser(); rp.set_url(base + "/robots.txt")
+    try:
+        r = ctx.request.get(base + "/robots.txt", timeout=30000)
+        meta["robots_status"] = r.status
+        if r.ok:
+            (folder / "robots.txt").write_text(r.text())
+            rp.parse(r.text().splitlines())
+        elif r.status in (401, 403):
+            rp.disallow_all = True
+        else:
+            rp.allow_all = True
+    except Exception as e:
+        try:  # the page navigation may still work through the browser's proxy
+            page.goto(base + "/robots.txt", wait_until="domcontentloaded", timeout=30000)
+            body = page.inner_text("body")
+            meta["robots_status"] = "via-page"
+            (folder / "robots.txt").write_text(body)
+            rp.parse(body.splitlines())
+        except Exception as e2:
+            meta["network_error"] = str(e2).splitlines()[0][:300]
+            (folder / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+            print(f"  ! cannot reach {host}: {meta['network_error']}")
+            ctx.close(); return meta
 
     def allowed(u): 
         try: return rp.can_fetch(UA, u)
@@ -94,16 +117,18 @@ def crawl_site(browser, site):
         time.sleep(DELAY)
         return html
 
-    # robots + sitemap
+    # sitemap
     try:
-        r = ctx.request.get(base + "/robots.txt"); (folder / "robots.txt").write_text(r.text())
         sm = ctx.request.get(base + "/sitemap.xml")
         if sm.ok: (folder / "sitemap.xml").write_text(sm.text()[:500000])
         time.sleep(DELAY)
     except Exception: pass
 
     html = grab("home", base + "/")
-    if not html: ctx.close(); return meta
+    if not html:
+        (folder / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+        print(f"  ! home page failed: {meta['pages'].get('home')}")
+        ctx.close(); return meta
     links = [urljoin(base + "/", a["href"]).split("#")[0] for a in BeautifulSoup(html, "lxml").find_all("a", href=True)]
     cats = pick(links, CATEGORY_HINTS, N_CATEGORY, host)
     for i, u in enumerate(cats, 1):
@@ -122,7 +147,10 @@ def main():
     sites = [s for s in json.loads(Path("competitors.json").read_text()) if s.get("url")]
     if only: sites = [s for s in sites if s["name"].lower() == only]
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        # Optional: CHROMIUM_PATH=/path/to/chrome to use an existing Chromium
+        # instead of the one `playwright install` downloads.
+        exe = os.environ.get("CHROMIUM_PATH")
+        browser = p.chromium.launch(headless=True, executable_path=exe or None)
         for s in sites:
             print(f"Crawling {s['name']} ...")
             crawl_site(browser, s)
