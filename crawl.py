@@ -18,9 +18,13 @@ UA = "Mozilla/5.0 (compatible; VeganResearchBot/0.1; research use)"
 OUT = Path("data/crawls")
 N_CATEGORY, N_PRODUCT, N_BLOG = 3, 3, 1
 
-CATEGORY_HINTS = ("collection", "category", "categories", "shop", "/c/", "products-category")
-PRODUCT_HINTS = ("/product", "/products/", "/p/", "/item")
-BLOG_HINTS = ("blog", "guide", "article", "journal", "news", "learn")
+# Matched against the URL *path* (not the whole URL) so a product slug like
+# "learn-to-cook-tofu" is not mistaken for a blog or category page.
+CATEGORY_RE = re.compile(r"^/(collections|collection|category|categories|shop|c|product-category|products-category)/[^/]+/?$", re.I)
+PRODUCT_RE = re.compile(r"^(/collections/[^/]+)?/(products|product|p|item)/[^/]+/?$", re.I)
+BLOG_RE = re.compile(r"^/(blogs?|guides?|articles?|journal|news|learn)(/[^/]+){0,2}/?$", re.I)
+# Catch-all / duplicate / system listings that are poor samples of a category.
+SKIP_RE = re.compile(r"/(all|frontpage|new-arrivals|sale|cart|account|search|policies|pages)(/|$)|-copy(-\d+)?/?$|/tagged/", re.I)
 
 def slug(s): return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
@@ -51,13 +55,15 @@ def page_meta(html, load_ms):
         "load_ms": load_ms,
     }
 
-def pick(links, hints, n, base_host):
+def pick(links, pattern, n, base_host):
+    """First n unique same-host links whose path matches `pattern` (query/fragment ignored)."""
     out = []
     for l in links:
         p = urlparse(l)
-        if p.netloc != base_host or l in out: continue
-        if any(h in l.lower() for h in hints):
-            out.append(l)
+        if p.netloc.removeprefix("www.") != base_host.removeprefix("www."): continue
+        clean = p._replace(query="", fragment="").geturl()
+        if clean in out or SKIP_RE.search(p.path) or not pattern.match(p.path): continue
+        out.append(clean)
         if len(out) >= n: break
     return out
 
@@ -130,14 +136,14 @@ def crawl_site(browser, site):
         print(f"  ! home page failed: {meta['pages'].get('home')}")
         ctx.close(); return meta
     links = [urljoin(base + "/", a["href"]).split("#")[0] for a in BeautifulSoup(html, "lxml").find_all("a", href=True)]
-    cats = pick(links, CATEGORY_HINTS, N_CATEGORY, host)
+    cats = pick(links, CATEGORY_RE, N_CATEGORY, host)
     for i, u in enumerate(cats, 1):
         h = grab(f"category-{i}", u)
         if h and i == 1:
             sub = [urljoin(u, a["href"]).split("#")[0] for a in BeautifulSoup(h, "lxml").find_all("a", href=True)]
-            prods = pick(sub, PRODUCT_HINTS, N_PRODUCT, host)
+            prods = pick(sub, PRODUCT_RE, N_PRODUCT, host)
             for j, pu in enumerate(prods, 1): grab(f"product-{j}", pu)
-    for i, u in enumerate(pick(links, BLOG_HINTS, N_BLOG, host), 1): grab(f"blog-{i}", u)
+    for i, u in enumerate(pick(links, BLOG_RE, N_BLOG, host), 1): grab(f"blog-{i}", u)
     (folder / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
     ctx.close()
     return meta
