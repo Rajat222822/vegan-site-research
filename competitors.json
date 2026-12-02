@@ -1,0 +1,10 @@
+[
+  {"name": "Vegan Dukan", "url": "https://vegandukan.com", "type": "marketplace", "region": "India", "verified_url": true, "notes": "Bangalore-based all-vegan store, ~250 brands, PETA India Best Online Store 2021"},
+  {"name": "Vegan Essentials", "url": "https://veganessentials.com", "type": "marketplace", "region": "US", "verified_url": true, "notes": "Long-running US vegan online store since 1997, food, apparel, household"},
+  {"name": "Vegan America Marketplace", "url": "https://vegan-america.com", "type": "marketplace", "region": "US", "verified_url": true, "notes": "Marketplace for plant-based fashion, cosmetics and food"},
+  {"name": "The Vegan Word store directory", "url": "https://theveganword.com", "type": "blog-directory", "region": "Global", "verified_url": true, "notes": "Directory/guide of vegan online stores, affiliate-style content"},
+  {"name": "Vvegano", "url": "https://vvegano.com", "type": "marketplace", "region": "India", "verified_url": false, "notes": "PETA India 2022 Best Vegan Online Marketplace. URL not confirmed, check before crawling"},
+  {"name": "Urban Platter", "url": "https://www.urbanplatter.in", "type": "ecommerce-vegan-section", "region": "India", "verified_url": false, "notes": "PETA India award winner. URL not confirmed, check before crawling"},
+  {"name": "VeganMall", "url": "", "type": "marketplace", "region": "India", "verified_url": false, "notes": "Named by PETA India. URL not found yet, add manually"},
+  {"name": "Vegancuts", "url": "https://vegancuts.com", "type": "marketplace", "region": "US", "verified_url": false, "notes": "Started as subscription box, now a marketplace. URL not confirmed"}
+]
